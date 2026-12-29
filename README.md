@@ -1,42 +1,138 @@
 # Cloud Deployment Pipeline
 
-A Flask service, packaged with Docker and deployed to Kubernetes (k3s) on AWS EC2.
+A Flask application packaged with Docker, with infrastructure and CI/CD configuration for deployment to Kubernetes (k3s) on AWS EC2.
 
-**Flow:** push to `main` → tests → Docker image pushed to GHCR → deployed through AWS SSM
+**Configured deployment flow:** Push to `main` → Run tests → Build and push Docker image to GitHub Container Registry (GHCR) → Deploy through AWS Systems Manager (SSM).
 
-**Stack:** AWS, Terraform, Docker, Kubernetes, GitHub Actions, Linux, Python
+**Tech Stack:** Python, Flask, AWS, Terraform, Docker, Kubernetes, GitHub Actions, Linux.
 
-- Terraform creates the server, security group, IAM roles, log group and CPU alarm.
-- GitHub Actions uses OIDC, so no AWS keys are stored. No SSH port is open.
-- Container logs go to CloudWatch (`/cloud-app/containers`).
+## Features
 
-## Run locally
-    docker build -t cloud-app .
-    docker run -p 8000:8000 cloud-app
-Open http://localhost:8000/health
+- Flask application with home and health-check endpoints.
+- Docker-based application containerization.
+- Pytest tests for application endpoints.
+- Terraform configuration for AWS infrastructure, IAM roles, security groups, and CloudWatch monitoring.
+- Kubernetes deployment with two replicas, readiness probes, liveness probes, and resource limits.
+- GitHub Actions CI/CD workflow for automated testing, image building, and deployment.
+- GitHub OIDC authentication configuration for AWS access without storing long-lived AWS access keys.
 
-## Deploy
-You need an AWS account, the AWS CLI (after `aws configure`), Terraform and Git.
-**AWS charges may apply. Run `terraform destroy` when you finish.**
+## Project Structure
 
-1. Create an empty public GitHub repo named `cloud-deployment-pipeline`.
-2. Create the infrastructure, then wait about 5 minutes for the server to set up:
+```text
+cloud-deployment-pipeline/
+├── app/
+│   ├── main.py
+│   ├── test_main.py
+│   └── requirements.txt
+├── k8s/
+│   └── app.yaml
+├── terraform/
+│   ├── main.tf
+│   ├── variables.tf
+│   ├── outputs.tf
+│   └── user_data.sh
+├── .github/
+│   └── workflows/
+│       └── deploy.yml
+├── Dockerfile
+├── .dockerignore
+├── .gitignore
+└── README.md
+```
 
-       cd terraform
-       terraform init
-       terraform apply
+## Run Locally
 
-3. In the repo, open Settings → Secrets and variables → Actions → Variables. Add:
-   - `AWS_ROLE_ARN` = the `deploy_role_arn` output
-   - `AWS_REGION` = `ap-south-1`
-   - `INSTANCE_ID` = the `instance_id` output
-4. Push this folder (including `.github`) to the `main` branch.
-5. The first deploy is expected to fail because the image is private. Open the package's settings on GitHub,
-   make it public, then use "Re-run failed jobs".
-6. Open the `app_url` output (http, not https).
+Build the Docker image:
 
-## Troubleshooting
-- OIDC provider "already exists": import it with
-  `terraform import aws_iam_openid_connect_provider.github <its ARN>`
-- Server setup log: connect with EC2 Session Manager, then `sudo cat /var/log/cloud-init-output.log`
-- Pods: `sudo k3s kubectl get pods` and `sudo k3s kubectl describe pod <name>`
+```bash
+docker build -t cloud-app .
+```
+
+Run the container:
+
+```bash
+docker run -p 8000:8000 cloud-app
+```
+
+### Application Endpoints
+
+**Home endpoint**
+
+URL: http://localhost:8000/
+
+Expected response:
+
+```json
+{
+  "service": "cloud-deployment-pipeline",
+  "version": "dev"
+}
+```
+
+**Health-check endpoint**
+
+URL: http://localhost:8000/health
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+These localhost URLs are accessible on the machine running the application while the container is running.
+
+## Run Tests
+
+Install dependencies:
+
+```bash
+pip install -r app/requirements.txt pytest
+```
+
+Execute tests:
+
+```bash
+pytest app
+```
+
+## AWS Infrastructure and Deployment
+
+The project includes Terraform configurations for:
+
+- AWS EC2 infrastructure.
+- IAM roles and instance profiles.
+- Security group configuration.
+- CloudWatch log group and CPU utilization alarm.
+- AWS Systems Manager access.
+- GitHub Actions OIDC authentication.
+
+The Kubernetes manifests configure the application deployment, service, ingress, health probes, and resource limits.
+
+The GitHub Actions workflow is configured to run tests, build and push the Docker image to GHCR, and deploy Kubernetes manifests through AWS SSM when the required AWS configuration is available.
+
+**Deployment status:** The infrastructure and deployment pipeline are configured, but a successful end-to-end live AWS deployment has not yet been validated because of an AWS account activation issue.
+
+AWS deployment requires an active AWS account, the appropriate IAM permissions, Terraform configuration, and GitHub Actions variables:
+
+- `AWS_ROLE_ARN`
+- `AWS_REGION`
+- `INSTANCE_ID`
+
+AWS charges may apply when provisioning infrastructure. Use `terraform destroy` to remove resources when they are no longer required.
+
+## Monitoring and Troubleshooting
+
+CloudWatch configuration is included for application logging and EC2 CPU monitoring.
+
+Useful Kubernetes commands:
+
+```bash
+sudo k3s kubectl get pods
+```
+
+```bash
+sudo k3s kubectl describe pod <name>
+```
+
