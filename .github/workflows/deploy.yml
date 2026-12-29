@@ -36,8 +36,9 @@ jobs:
           push: true
           tags: ${{ steps.img.outputs.image }}
 
-  deploy:
+      deploy:
     needs: build
+    if: vars.INSTANCE_ID != ''
     runs-on: ubuntu-latest
     permissions: {contents: read, id-token: write}
     steps:
